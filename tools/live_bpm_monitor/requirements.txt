@@ -1,0 +1,4 @@
+soundcard
+librosa
+numpy
+# Windows 전용: soundcard의 WASAPI 루프백 캡처 기능에 의존
