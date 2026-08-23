@@ -1,0 +1,6 @@
+faster-whisper
+anthropic
+ffmpeg-python
+# 선택(fallback 엔진): openai-whisper
+# 선택(GPU 감지용, CUDA 사용 시): torch
+# ffmpeg 시스템 설치 필요 (음성 추출용): https://ffmpeg.org
