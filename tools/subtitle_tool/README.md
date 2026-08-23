@@ -11,8 +11,8 @@ pip install -r requirements.txt
 python subtitle_tool.py
 ```
 
-AI 교정 탭을 쓰려면 Anthropic API Key가 필요합니다. `.env.example`을 참고하세요.
-(현재 구현은 `.env`가 아닌 `~/.subtitle_tool_api_key`에 키를 저장합니다 — [SRS](docs/SRS.md) 8절 참고)
+AI 교정 탭을 쓰려면 Anthropic API Key가 필요합니다. 저장소 루트의 `.env`에 `ANTHROPIC_API_KEY`를
+설정하면 실행 시 자동으로 불러옵니다 (`.env.example` 참고).
 
 ## 문서
 

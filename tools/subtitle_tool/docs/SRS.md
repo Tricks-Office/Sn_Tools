@@ -5,8 +5,8 @@ status: completed
 write date: 2026-08-23
 edit date: 2026-08-23
 tags: [subtitle, whisper, srt, ai, gui, tkinter]
-related doc: [PRD.md]
-version: 1.0
+related doc: [PRD.md, IMPLEMENTATION_PLAN.md]
+version: 1.1
 ---
 
 # SRS: subtitle_tool
@@ -42,7 +42,7 @@ faster-whisper(CTranslate2, 기본, CPU int8 최적화)와 openai-whisper(fallba
   CPU 스레드 수를 GUI에서 선택할 수 있다 | 필수 |
 | FR-12 | 디바이스가 `auto`이면 GPU 존재 및 저사양 여부를 감지해 cpu/cuda를 자동 결정한다 | 필수 |
 | FR-13 | GPU 모델 로딩이 실패하면 CPU int8로 자동 폴백한다 | 필수 |
-| FR-14 | Anthropic API Key를 GUI에 입력하고 "저장" 버튼으로 로컬에 저장, 다음 실행 시 자동 로드한다 | 필수 |
+| FR-14 | 저장소 루트 `.env`의 `ANTHROPIC_API_KEY`를 실행 시 자동으로 읽어 API Key 입력란 기본값으로 채운다. 입력란에서 값을 바꿔도 `.env`에는 반영되지 않는(세션 한정) override로 동작한다 | 필수 |
 | FR-15 | 모든 처리 단계는 별도 스레드에서 실행되어 GUI가 멈추지 않는다 | 필수 |
 | FR-16 | 모든 탭의 진행 상황은 공용 로그 패널에 실시간으로 출력된다 | 필수 |
 
@@ -51,7 +51,7 @@ faster-whisper(CTranslate2, 기본, CPU int8 최적화)와 openai-whisper(fallba
   빠른 처리를 목표로 함. 모델은 (엔진, 디바이스, Compute, 스레드) 조합별로 캐시되어 재사용됨
 - 신뢰성: 폴더 일괄 처리·AI 교정 청크 처리 모두 개별 실패가 전체 배치를 중단시키지 않고
   성공/실패 카운트를 로그로 집계
-- 보안: Anthropic API Key를 다루며, 현재는 `~/.subtitle_tool_api_key`에 평문 저장(§8 참고)
+- 보안: Anthropic API Key를 다루며, 저장소 루트 `.env`(git 추적 제외)를 통해 관리(§8 참고)
 - 로깅/모니터링: 공용 로그 패널에 타임스탬프 없는 단계별 로그 출력(파일 저장은 하지 않음)
 
 ## 5. 입출력 명세
@@ -103,14 +103,14 @@ faster-whisper(CTranslate2, 기본, CPU int8 최적화)와 openai-whisper(fallba
 ## 8. 외부 의존성
 - 외부 API/서비스: Anthropic Claude API (`model=claude-sonnet-4-6`, AI 교정 탭 전용)
 - 인증 방식 및 필요한 자격 증명: Anthropic API Key
-  - **현재 구현**: GUI 입력 → `~/.subtitle_tool_api_key` 파일에 저장 후 다음 실행 시 자동 로드
-  - **CLAUDE.md 원칙과의 차이**: 저장소 보안 원칙(§3)은 `.env`/환경변수 기반 관리를 요구하나,
-    이 코드는 홈 디렉토리 평문 파일을 사용 중. `.env.example`을 문서화용으로 함께 두었으며,
-    `.env` 기반으로 전환하는 작업은 별도 Implementation Plan을 세워 패치로 진행한다
-    (CLAUDE.md 1-4항 참고).
+  - `python-dotenv`의 `load_dotenv()`가 `subtitle_tool.py` 위치 기준 상위 디렉토리를 탐색해
+    저장소 루트 `.env`를 로드한다.
+  - GUI 시작 시 `os.getenv("ANTHROPIC_API_KEY", "")`로 입력란 기본값을 채운다.
+  - `.env`가 단일 진실 공급원이며, 로컬 파일(`~/.subtitle_tool_api_key`) 저장 방식은 제거됨
+    (2026-08-23 패치, [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) 참고).
 - 시스템 의존성: ffmpeg (PATH 등록 필요)
-- Python 패키지: `faster-whisper`, `anthropic`, `ffmpeg-python`, (선택) `openai-whisper`,
-  (선택) `torch`(GPU 감지)
+- Python 패키지: `faster-whisper`, `anthropic`, `ffmpeg-python`, `python-dotenv`,
+  (선택) `openai-whisper`, (선택) `torch`(GPU 감지)
 
 ## 9. 테스트 시나리오
 | 시나리오 | 입력 | 기대 결과 |
@@ -126,4 +126,5 @@ faster-whisper(CTranslate2, 기본, CPU int8 최적화)와 openai-whisper(fallba
 
 ## 10. 제약사항 / 비범위
 - 이번 버전에서 다루지 않는 것: 자막 번역, VTT 등 SRT 이외 포맷, 다중 화자 분리(diarization)
-- 알려진 제약: API Key 저장 방식이 CLAUDE.md 보안 원칙과 다름(§8), 추후 패치 대상
+- 알려진 제약: API Key를 GUI에서 바꿔도 `.env`에는 반영되지 않으므로, 영구적으로 키를
+  바꾸려면 `.env` 파일을 직접 수정해야 함

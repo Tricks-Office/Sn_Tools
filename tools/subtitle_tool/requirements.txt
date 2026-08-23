@@ -1,6 +1,8 @@
 faster-whisper
 anthropic
 ffmpeg-python
+python-dotenv
 # 선택(fallback 엔진): openai-whisper
 # 선택(GPU 감지용, CUDA 사용 시): torch
 # ffmpeg 시스템 설치 필요 (음성 추출용): https://ffmpeg.org
+# ANTHROPIC_API_KEY는 저장소 루트 .env에서 로드됩니다 (tools/subtitle_tool/.env.example 참고)

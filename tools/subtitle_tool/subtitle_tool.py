@@ -42,6 +42,11 @@ from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from datetime import datetime
 
+from dotenv import load_dotenv
+
+# 저장소 루트의 .env를 로드 (이 파일 위치 기준 상위 디렉토리를 자동 탐색)
+load_dotenv()
+
 
 # ═════════════════════════════════════════════
 # 전역 설정
@@ -60,8 +65,6 @@ DEFAULT_COMPUTE_TYPE = "int8"       # "int8", "int8_float16", "float16", "float3
 DEFAULT_USE_VAD = True              # 무음 구간 자동 스킵 (큰 속도 향상)
 DEFAULT_BEAM_SIZE = 5               # faster-whisper 기본값
 DEFAULT_CPU_THREADS = 0             # 0 = 자동 (ctranslate2가 결정)
-
-API_KEY_FILE = os.path.join(os.path.expanduser("~"), ".subtitle_tool_api_key")
 
 # 한 자막 블록(한 줄)의 최대 글자 수
 MAX_SUBTITLE_CHARS = 40
@@ -1127,7 +1130,7 @@ class SubtitleToolApp:
         # 옵션
         self.whisper_model = tk.StringVar(value=WHISPER_MODEL)
         self.language = tk.StringVar(value="ko")
-        self.api_key = tk.StringVar()
+        self.api_key = tk.StringVar(value=os.getenv("ANTHROPIC_API_KEY", ""))
         # ── v4 신규: 속도 최적화 옵션 ──
         self.engine = tk.StringVar(value=DEFAULT_ENGINE)
         self.device = tk.StringVar(value=DEFAULT_DEVICE)
@@ -1154,9 +1157,6 @@ class SubtitleToolApp:
 
         # 작업 상태
         self.is_running = False
-
-        # API 키 자동 로드
-        self._load_api_key()
 
         # UI 빌드
         self._build_ui()
@@ -1242,8 +1242,8 @@ class SubtitleToolApp:
         ttk.Label(row1, text="API Key:").pack(side=tk.LEFT, padx=(0, 5))
         ttk.Entry(row1, textvariable=self.api_key, show="•", width=30).pack(
             side=tk.LEFT, padx=(0, 5))
-        ttk.Button(row1, text="저장", command=self._save_api_key,
-                   style="Small.TButton").pack(side=tk.LEFT)
+        ttk.Label(row1, text="(저장소 루트 .env의 ANTHROPIC_API_KEY에서 자동 로드)",
+                  foreground="gray").pack(side=tk.LEFT)
 
         # 2행: 엔진/디바이스/Compute/스레드/VAD (v4 신규 - 속도 최적화)
         row2 = ttk.Frame(parent)
@@ -1787,24 +1787,8 @@ class SubtitleToolApp:
         self._run_in_thread(ai_pipeline)
 
     # ═════════════════════════════════════════════
-    # 공용 헬퍼: API 키 / 로그 / 스레드
+    # 공용 헬퍼: 로그 / 스레드
     # ═════════════════════════════════════════════
-    def _load_api_key(self):
-        if os.path.exists(API_KEY_FILE):
-            try:
-                with open(API_KEY_FILE, "r") as f:
-                    self.api_key.set(f.read().strip())
-            except Exception:
-                pass
-
-    def _save_api_key(self):
-        try:
-            with open(API_KEY_FILE, "w") as f:
-                f.write(self.api_key.get().strip())
-            self._log("[설정] API Key 저장 완료")
-        except Exception as e:
-            self._log(f"[오류] API Key 저장 실패: {e}")
-
     def _log(self, message: str):
         """스레드 안전 로그 출력"""
         timestamp = datetime.now().strftime("%H:%M:%S")

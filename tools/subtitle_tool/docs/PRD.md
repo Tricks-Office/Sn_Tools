@@ -5,8 +5,8 @@ status: completed
 write date: 2026-08-23
 edit date: 2026-08-23
 tags: [subtitle, whisper, srt, ai, gui, tkinter]
-related doc: [SRS.md]
-version: 1.0
+related doc: [SRS.md, IMPLEMENTATION_PLAN.md]
+version: 1.1
 ---
 
 # PRD: subtitle_tool
@@ -59,8 +59,7 @@ version: 1.0
 ## 7. 의존성
 - 외부 서비스/API: Anthropic Claude API (AI 교정 탭에서만 필요)
 - 시스템 의존성: ffmpeg (음성 추출 필수)
-- 필요한 Python 패키지(초안): `faster-whisper`, `anthropic`, `ffmpeg-python`,
+- 필요한 Python 패키지(초안): `faster-whisper`, `anthropic`, `ffmpeg-python`, `python-dotenv`,
   (선택) `openai-whisper`, (선택) `torch`
-- **비밀값 관리 참고**: 현재 구현은 Anthropic API Key를 `~/.subtitle_tool_api_key` 파일에
-  저장한다. 저장소 CLAUDE.md의 `.env` 기반 관리 원칙과는 다르며, 별도 패치 작업 대상으로
-  SRS 8절에 기록해 둔다.
+- **비밀값 관리**: Anthropic API Key는 저장소 루트 `.env`의 `ANTHROPIC_API_KEY`로 관리한다
+  (CLAUDE.md 3절 원칙 준수). 자세한 동작은 SRS 8절 참고.
