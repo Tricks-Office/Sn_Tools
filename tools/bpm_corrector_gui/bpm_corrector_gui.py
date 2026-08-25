@@ -1,7 +1,7 @@
 """
 BPM Corrector GUI - Suno 출력 파일을 정확한 목표 BPM으로 변환
 MP3 입출력 지원, tkinter GUI
-설치: pip install librosa soundfile numpy pydub
+설치: pip install librosa soundfile numpy pydub mutagen
 추가: ffmpeg 설치 필요 (MP3 인코딩용)
 """
 
@@ -14,7 +14,13 @@ import numpy as np
 import librosa
 import soundfile as sf
 from pydub import AudioSegment
+from mutagen import File as MutagenFile
 from mutagen.id3 import ID3, ID3NoHeaderError
+from mutagen.easyid3 import EasyID3
+
+# 비-MP3 입력에서 best-effort로 매핑하는 공통 텍스트 메타데이터 필드
+# (mutagen easy 태그 키 -> EasyID3 키. 둘 다 동일한 이름을 쓴다)
+COMMON_TEXT_TAGS = ("title", "artist", "album", "tracknumber")
 
 
 class BPMCorrectorApp:
@@ -169,16 +175,31 @@ class BPMCorrectorApp:
             y_mono = librosa.to_mono(y) if is_stereo else y
             self._update_progress(15)
 
-            # 1a) 메타데이터 추출 (ID3: 제목/아티스트/앨범/가사/커버아트 등)
+            # 1a) 메타데이터 추출
+            # - MP3 입력: ID3 프레임 전체(텍스트 태그/가사/커버아트)를 그대로 보관
+            # - 그 외 포맷(WAV/FLAC/OGG/M4A): 공통 텍스트 필드만 best-effort로 추출
             src_id3 = None
-            if Path(inp).suffix.lower() == ".mp3":
-                self.status_var.set("입력 메타데이터 추출 중...")
-                try:
-                    src_id3 = ID3(inp)
-                except ID3NoHeaderError:
-                    self.status_var.set("메타데이터 없음 (건너뜀)")
-                except Exception as e:
-                    self.status_var.set(f"⚠️ 메타데이터 추출 실패: {e}")
+            common_meta = None
+            self.status_var.set("입력 메타데이터 추출 중...")
+            try:
+                if Path(inp).suffix.lower() == ".mp3":
+                    try:
+                        src_id3 = ID3(inp)
+                    except ID3NoHeaderError:
+                        self.status_var.set("메타데이터 없음 (건너뜀)")
+                else:
+                    tagged = MutagenFile(inp, easy=True)
+                    if tagged is not None and tagged.tags:
+                        common_meta = {
+                            k: tagged.tags[k][0]
+                            for k in COMMON_TEXT_TAGS
+                            if k in tagged.tags and tagged.tags[k]
+                        }
+                    if not common_meta:
+                        common_meta = None
+                        self.status_var.set("메타데이터 없음 (건너뜀)")
+            except Exception as e:
+                self.status_var.set(f"⚠️ 메타데이터 추출 실패: {e}")
             self._update_progress(20)
 
             # 2) BPM 결정
@@ -233,6 +254,19 @@ class BPMCorrectorApp:
                 try:
                     src_id3.save(out)
                     self.status_var.set("메타데이터 보존 완료")
+                except Exception as e:
+                    self.status_var.set(f"⚠️ 메타데이터 보존 실패: {e}")
+            elif common_meta:
+                self.status_var.set("메타데이터 재삽입 중...")
+                try:
+                    try:
+                        out_tags = EasyID3(out)
+                    except ID3NoHeaderError:
+                        out_tags = EasyID3()
+                    for key, value in common_meta.items():
+                        out_tags[key] = value
+                    out_tags.save(out)
+                    self.status_var.set("메타데이터 보존 완료 (공통 필드만)")
                 except Exception as e:
                     self.status_var.set(f"⚠️ 메타데이터 보존 실패: {e}")
             self._update_progress(95)
