@@ -2,4 +2,5 @@ librosa
 soundfile
 numpy
 pydub
+mutagen
 # ffmpeg 시스템 설치 필요 (pydub의 MP3 인코딩용): https://ffmpeg.org

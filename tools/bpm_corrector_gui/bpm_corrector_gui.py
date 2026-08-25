@@ -14,6 +14,7 @@ import numpy as np
 import librosa
 import soundfile as sf
 from pydub import AudioSegment
+from mutagen.id3 import ID3, ID3NoHeaderError
 
 
 class BPMCorrectorApp:
@@ -168,6 +169,18 @@ class BPMCorrectorApp:
             y_mono = librosa.to_mono(y) if is_stereo else y
             self._update_progress(15)
 
+            # 1a) 메타데이터 추출 (ID3: 제목/아티스트/앨범/가사/커버아트 등)
+            src_id3 = None
+            if Path(inp).suffix.lower() == ".mp3":
+                self.status_var.set("입력 메타데이터 추출 중...")
+                try:
+                    src_id3 = ID3(inp)
+                except ID3NoHeaderError:
+                    self.status_var.set("메타데이터 없음 (건너뜀)")
+                except Exception as e:
+                    self.status_var.set(f"⚠️ 메타데이터 추출 실패: {e}")
+            self._update_progress(20)
+
             # 2) BPM 결정
             manual = self.manual_bpm.get().strip()
             if manual:
@@ -213,6 +226,16 @@ class BPMCorrectorApp:
             audio_seg.export(out, format="mp3", bitrate=f"{bitrate}k")
             tmp_wav.unlink(missing_ok=True)
             self._update_progress(90)
+
+            # 4a) 메타데이터 재삽입
+            if src_id3 is not None:
+                self.status_var.set("메타데이터 재삽입 중...")
+                try:
+                    src_id3.save(out)
+                    self.status_var.set("메타데이터 보존 완료")
+                except Exception as e:
+                    self.status_var.set(f"⚠️ 메타데이터 보존 실패: {e}")
+            self._update_progress(95)
 
             # 5) 검증
             self.status_var.set("BPM 검증 중...")
