@@ -28,6 +28,12 @@ Plan 4장의 스파이크 실행 결과를 여기에 기록한다.
 - 추가 확인: 제목 2단계 크기 차등, 순서 목록 번호(1./2.), 2×2 표 테두리, 한글 텍스트 렌더링, 페이지 겹침/잘림 없음을 모두 확인. `**굵게**` 문법은 마크업 없이 일반 텍스트로만 남는 것을 확인(PRD 6장 비범위와 일치).
 - 결론: reportlab 폰트 등록 자체는 정상 동작하나, 사용하는 특수 기호는 실제 폰트의 글리프 커버리지를 렌더링으로 직접 확인해야 한다는 교훈을 얻었다. `core/md_to_pdf.py`의 `_BULLET_MARKERS`를 수정 반영했다.
 
+### 2026-08-29 11:55 +08:00 — Phase 2 선행 스파이크: python-docx 저수준 API(numbering·하이퍼링크·이미지 alt) 실동작 확인
+
+- 방법: 실제 `python-docx` 1.2.0으로 (1) `Paragraph.iter_inner_content()`가 Run/Hyperlink를 문서 순서대로 반환하는지, (2) `paragraph.text`에 하이퍼링크 표시 텍스트가 포함되는지, (3) 이미지 삽입 후 `wp:docPr`의 `descr` 속성 설정·저장·재오픈까지 유지되는지, (4) `document.part.numbering_part`로 numbering.xml에 접근 가능한지, (5) `List Bullet`/`List Number` 내장 스타일이 실제로 `w:numPr`을 자동 생성하는지를 스크립트로 직접 실행해 확인.
+- 결과: **성공**(설계와 일치하되 한 가지 중요한 사실 확인). `iter_inner_content()`가 `Run`/`Hyperlink`를 정확한 순서로 반환하고 `Hyperlink.text`가 표시 텍스트를 준다. 이미지의 `descr`은 저장 후 다시 열어도 유지된다. `document.part.numbering_part.element`로 numbering.xml에 접근 가능하며 `w:abstractNum`/`w:num`/`w:lvl`/`w:numFmt` 구조가 확인 문서와 일치했다. **다만 python-docx의 내장 `List Bullet`/`List Number` 스타일은 문단에 `w:numPr`을 자동으로 추가하지 않는다**(스타일 자체가 `w:lvl/w:pStyle`로 연결됨) — 이는 FR-38의 "numPr 우선, 스타일명 폴백" 2단계 설계가 실제로 필요한 이유를 실증한다.
+- 결론: `core/docx_to_md.py`의 numPr 해석 로직과 스타일명 폴백을 위 확인 결과 그대로 구현했다(수정 불필요, 설계 검증만 수행).
+
 ## 정식 pytest 실행 기록
 
 기본 시스템 Python(3.14.5)에는 `pytest`가 설치되어 있지 않아, 위 스파이크에서 확정한
@@ -43,6 +49,7 @@ python -m venv .venv
 - 2026-08-29 11:28 +08:00: HTML 주석 내부에 `>`가 있는 경우(`<!-- retained > suffix -->`)까지 완전히 제거하도록 수정한 뒤 동일한 명령으로 재실행해 **36 passed**(0 failed, 0 skipped) 확인함(신규 회귀 테스트 `test_html_comment_containing_angle_bracket_is_removed_entirely` 포함). 매번 새 가상환경(`.venv_verify`, 커밋 대상 아님)을 생성해 실행했으므로 위 설치 명령만으로 동일 결과가 재현됨.
 - 2026-08-29 11:37 +08:00: Phase 1(md→PDF, `tests/test_md_to_pdf.py` 6개 추가) 및 중첩 글머리 마커 수정 반영 후 재실행해 **42 passed**(0 failed, 0 skipped) 확인함.
 - 2026-08-29 11:51 +08:00: 코드 리뷰(Phase 1)에서 지적된 표 셀 특수문자(`&`, `<`, `>`) 이스케이프 노출 결함을 수정(표 셀을 일반 문자열 대신 `Paragraph`로 감쌈)하고 회귀 테스트 `test_table_cell_special_characters_are_rendered_literally`를 추가한 뒤 재실행해 **43 passed**(0 failed, 0 skipped) 확인함. 별도 스크립트로 PDF를 직접 생성해 "A & B", "5 > 3", "C < D", "R&D 부서"가 엔터티 문자열 없이 그대로 렌더링되는 것을 시각적으로도 확인함.
+- 2026-08-29 12:09 +08:00: Phase 2(docx→md, `tests/test_docx_to_md.py` 12개 추가: 순서 보존, 표 이스케이프, 병합 셀 경고, OOXML 번호/글머리 목록, 하이퍼링크·이미지 대체 텍스트, 암호화/레거시/손상 판정) 반영 후 재실행해 **55 passed**(0 failed, 0 skipped) 확인함. 실제 `python-docx`로 생성한 `.docx` fixture를 매 테스트마다 재현 가능하게 생성했으며(`tests/fixtures/generate_fixtures.py`), 암호화 OLE 스트림 판정 2건만 실제 암호화 파일을 오픈소스로 만들 수 없어 `olefile.OleFileIO`를 테스트 대역으로 대체함.
 
 ## Phase 0 수동 확인 항목
 

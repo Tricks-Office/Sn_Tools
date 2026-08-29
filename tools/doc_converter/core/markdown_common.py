@@ -200,3 +200,36 @@ def parse_blocks(markdown_text: str) -> List[Block]:
         i += 1
 
     return blocks
+
+
+def escape_table_cell(text: str) -> str:
+    """Markdown 표 셀 텍스트를 이스케이프한다(FR-15).
+
+    백슬래시를 먼저 이스케이프한 뒤 세로줄(파이프)을 이스케이프해야 이중
+    이스케이프를 피할 수 있다. 셀 내부 줄바꿈은 표의 행 구조가 깨지지 않도록
+    공백 1개로 치환한다.
+    """
+    text = text.replace("\\", "\\\\").replace("|", "\\|")
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", " ")
+    return text
+
+
+def render_table_lines(rows: List[List[str]]) -> List[str]:
+    """행 목록을 Markdown 표 문법의 줄 목록으로 만든다(FR-15, FR-27/FR-40에서 사용).
+
+    표의 첫 행을 헤더로 사용한다(원본에 별도 헤더 개념이 없는 PDF/DOCX 표 입력 공통).
+    """
+    if not rows:
+        return []
+    n_cols = max(len(row) for row in rows)
+
+    def _padded(row: List[str]) -> List[str]:
+        return row + [""] * (n_cols - len(row))
+
+    def _line(row: List[str]) -> str:
+        return "| " + " | ".join(escape_table_cell(cell) for cell in row) + " |"
+
+    lines = [_line(_padded(rows[0])), "| " + " | ".join(["---"] * n_cols) + " |"]
+    for row in rows[1:]:
+        lines.append(_line(_padded(row)))
+    return lines

@@ -11,6 +11,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, Dict, List, Optional
 
+from core.docx_to_md import convert as docx_to_md_convert
+from core.docx_to_md import precheck as docx_to_md_precheck
 from core.file_discovery import list_target_files
 from core.md_to_docx import convert as md_to_docx_convert
 from core.md_to_pdf import convert as md_to_pdf_convert
@@ -45,9 +47,9 @@ DIRECTIONS: List[Dict[str, Any]] = [
         "label": "docx → md",
         "input_ext": ".docx",
         "output_ext": ".md",
-        "engine": None,
-        "precheck": None,
-        "enabled": False,
+        "engine": docx_to_md_convert,
+        "precheck": docx_to_md_precheck,
+        "enabled": True,
     },
     {
         "key": "md_to_docx",
