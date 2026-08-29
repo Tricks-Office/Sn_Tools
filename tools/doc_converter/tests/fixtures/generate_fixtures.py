@@ -268,6 +268,111 @@ def build_pdf_with_no_text_layer(path: Path) -> None:
     c.save()
 
 
+def _pdf_text_string(text: str) -> bytes:
+    """PDF "텍스트 문자열"(예: `/Alt` 항목처럼 폰트 인코딩과 무관하게 해석되는
+    문자열) 리터럴 `(...)`을 만든다. ASCII로 표현할 수 없는 문자(한글 등)를
+    담기 위해 UTF-16BE + BOM으로 인코딩한다(PDF 7.9.2.2 Text String Type의
+    표준 방식). 리터럴 안에서 특별한 의미를 갖는 `(`, `)`, `\\`는 백슬래시로
+    이스케이프한다.
+
+    주의: 이 함수는 콘텐츠 스트림의 `Tj` 피연산자에는 쓸 수 없다 — 그 문자열은
+    "텍스트 문자열"이 아니라 현재 폰트의 인코딩(Type1 표준 폰트는 1바이트
+    Latin-1/WinAnsi)으로 해석되므로, 그 용도에는 `_pdf_content_text_string()`을
+    쓴다."""
+    raw = b"\xfe\xff" + text.encode("utf-16-be")
+    escaped = raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+    return b"(" + escaped + b")"
+
+
+def _pdf_content_text_string(text: str) -> bytes:
+    """콘텐츠 스트림에서 `Tj`로 그릴 텍스트 리터럴 `(...)`을 만든다. 표준 Type1
+    폰트(Helvetica 등)는 1바이트 Latin-1/WinAnsi 인코딩으로 글리프를 찾으므로
+    ASCII 범위 텍스트만 지원한다(비-ASCII가 필요하면 폰트 임베딩이 필요해
+    이 fixture의 목적을 벗어난다)."""
+    raw = text.encode("latin-1")
+    escaped = raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+    return b"(" + escaped + b")"
+
+
+def build_tagged_pdf_with_image_alt_text(
+    path: Path, alt_text: str = "MyAltText", before_text: str = "Before text", after_text: str = "After text"
+) -> None:
+    """`/StructTreeRoot`·`/Figure`·`/Alt`를 가진 최소 구조의 태그된(tagged) PDF를
+    raw PDF 객체 문법으로 직접 만든다(FR-16의 PDF 이미지 대체 텍스트 종단 간
+    테스트용). 이미지 전후에 일반 텍스트도 함께 그려, FR-46 사전 검사("텍스트
+    레이어가 있는가")를 실제로 통과하는 PDF를 만든다 — 이미지만 있는 PDF는
+    텍스트 레이어가 없는 것으로 판정돼(FR-46) `precheck()`가 미지원으로
+    돌려보내므로, 실제 파이프라인 경로를 검증하려면 텍스트가 반드시 있어야
+    한다(코드 리뷰 발견 사항).
+
+    오픈소스 `reportlab`은 PDF 구조 트리 태깅을 지원하지 않으므로(ReportLab
+    Plus 전용 기능, SRS 확인 사항) 이 fixture만은 다른 PDF fixture와 달리
+    reportlab을 쓰지 않고, 최소한의 PDF 객체(카탈로그·페이지·콘텐츠 스트림·
+    폰트·이미지 XObject·구조 트리 루트·Figure 구조 요소)를 손으로 조립한다.
+    본문 텍스트는 별도 폰트 임베딩이 필요 없는 표준 14 폰트(Helvetica)로
+    그려 ASCII 범위로 제한한다. xref 오프셋은 실수를 피하기 위해 프로그램이
+    계산한다. `pdfplumber`로 직접 열어 `page.structure_tree`(`alt_text`,
+    `mcids`)와 `page.images`(`mcid`, `tag`)에 기대한 값이 나오는지 확인했다
+    (Implementation Plan Phase 3 선행 스파이크).
+    """
+    objects: dict = {}
+
+    image_stream = bytes([0x80])  # 1x1 grayscale pixel
+    objects[6] = (
+        b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 "
+        b"/ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\n"
+        b"stream\n" + image_stream + b"\nendstream"
+    )
+
+    before_bytes = _pdf_content_text_string(before_text)
+    after_bytes = _pdf_content_text_string(after_text)
+    content = (
+        b"BT /F1 11 Tf 72 700 Td " + before_bytes + b" Tj ET\n"
+        b"/Figure <</MCID 0>> BDC\n"
+        b"q 50 0 0 50 72 600 cm /Im0 Do Q\n"
+        b"EMC\n"
+        b"BT /F1 11 Tf 72 550 Td " + after_bytes + b" Tj ET\n"
+    )
+    objects[4] = f"<< /Length {len(content)} >>\n".encode("ascii") + b"stream\n" + content + b"endstream"
+
+    objects[3] = (
+        b"<< /Type /Page /Parent 2 0 R "
+        b"/Resources << /Font << /F1 8 0 R >> /XObject << /Im0 6 0 R >> >> "
+        b"/MediaBox [0 0 400 800] /Contents 4 0 R /StructParents 0 >>"
+    )
+    objects[2] = b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    objects[8] = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+
+    alt_bytes = _pdf_text_string(alt_text)
+    objects[7] = b"<< /Type /StructElem /S /Figure /P 5 0 R /Pg 3 0 R /K 0 /Alt " + alt_bytes + b" >>"
+    objects[5] = b"<< /Type /StructTreeRoot /K [7 0 R] >>"
+    objects[1] = b"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 5 0 R /MarkInfo << /Marked true >> >>"
+
+    buf = bytearray()
+    buf += b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"
+    offsets = {}
+    for obj_num in sorted(objects.keys()):
+        offsets[obj_num] = len(buf)
+        buf += f"{obj_num} 0 obj\n".encode("ascii")
+        buf += objects[obj_num]
+        buf += b"\nendobj\n"
+
+    xref_offset = len(buf)
+    max_obj = max(objects.keys())
+    buf += f"xref\n0 {max_obj + 1}\n".encode("ascii")
+    buf += b"0000000000 65535 f \n"
+    for obj_num in range(1, max_obj + 1):
+        buf += f"{offsets.get(obj_num, 0):010d} 00000 n \n".encode("ascii")
+
+    buf += b"trailer\n"
+    buf += f"<< /Size {max_obj + 1} /Root 1 0 R >>\n".encode("ascii")
+    buf += b"startxref\n"
+    buf += f"{xref_offset}\n".encode("ascii")
+    buf += b"%%EOF"
+
+    path.write_bytes(bytes(buf))
+
+
 def main() -> None:
     print(
         "이 파일은 재사용 가능한 fixture 생성 헬퍼 모음입니다. "

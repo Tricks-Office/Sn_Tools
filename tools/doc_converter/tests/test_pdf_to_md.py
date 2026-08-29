@@ -20,6 +20,7 @@ from fixtures.generate_fixtures import (
     build_pdf_with_mixed_size_line,
     build_pdf_with_no_text_layer,
     build_pdf_with_table,
+    build_tagged_pdf_with_image_alt_text,
 )
 
 
@@ -236,18 +237,45 @@ def test_precheck_short_circuits_conversion_via_pipeline(tmp_path: Path) -> None
     assert not result.output_path.exists()
 
 
+def test_tagged_pdf_image_alt_text_preserved_end_to_end(tmp_path: Path) -> None:
+    """FR-16: 태그된 PDF의 이미지 대체 텍스트를 실제 파이프라인 경로로 종단 간
+    검증한다.
+
+    오픈소스 `reportlab`으로는 구조 트리 태깅을 할 수 없으므로(ReportLab Plus
+    전용 기능, SRS 확인 사항), `build_tagged_pdf_with_image_alt_text()`가 raw
+    PDF 객체 문법으로 직접 만든 최소 태그된 PDF를 사용한다. `pdfplumber`가
+    이 fixture의 `page.structure_tree`/`page.images`를 실제로 기대한 형태로
+    반환하는 것을 확인했다(manual_test_checklist.md의 Phase 3 스파이크 기록).
+
+    fixture는 이미지 전후에 일반 텍스트도 그려 FR-46의 텍스트 레이어 검사를
+    통과하므로, `convert()`를 직접 부르지 않고 `convert_single_file()`에
+    `precheck=precheck`를 전달해 실제 GUI가 타는 것과 동일한 경로(사전 검사
+    → 변환 → 원자적 저장)로 검증한다(코드 리뷰 발견 사항 반영).
+    """
+    pdf_path = tmp_path / "tagged.pdf"
+    build_tagged_pdf_with_image_alt_text(pdf_path, alt_text="대체텍스트")
+
+    result = convert_single_file(
+        pdf_path, None, ".md", convert, precheck=precheck, confirm_overwrite=lambda _p: True
+    )
+    assert result.status is ResultStatus.SUCCESS
+    assert result.output_path.exists()
+
+    text = result.output_path.read_text(encoding="utf-8")
+    assert "Before text" in text
+    assert "After text" in text
+    assert "대체텍스트" in text
+
+
 class _FakeImage(dict):
     pass
 
 
 class _FakePage:
-    """`_collect_image_alt_text_items()`의 로직만 검증하기 위한 최소 대역.
-
-    오픈소스 reportlab으로는 태그된(tagged) PDF를 만들 수 없으므로(SRS 확인
-    사항, ReportLab Plus 전용 기능) 실제 태그된 PDF 파일 대신, pdfplumber가
-    태그된 PDF에서 반환할 구조 트리·이미지 데이터 형태를 그대로 흉내 낸
-    대역으로 순수 로직만 자동 검증한다. 전체 파이프라인 통합은
-    manual_test_checklist.md에 사유와 함께 기록한다."""
+    """`_collect_image_alt_text_items()`의 로직만 별도로 검증하기 위한 최소
+    대역. 위 `test_tagged_pdf_image_alt_text_preserved_end_to_end`가 실제 PDF
+    파일로 종단 간 동작을 검증하므로, 이 대역 테스트들은 그 보완용으로
+    구조 트리가 없는 경우 등 경계 조건을 세밀하게 확인하는 역할만 한다."""
 
     def __init__(self, structure_tree, images):
         self.structure_tree = structure_tree

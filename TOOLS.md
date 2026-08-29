@@ -11,4 +11,4 @@
 | md_to_docx | 마크다운(.md) 파일을 한글 폰트가 적용된 워드(.docx) 문서로 변환하는 CLI 스크립트 | 완료 | [tools/md_to_docx](tools/md_to_docx) | [PRD](tools/md_to_docx/docs/PRD.md) |
 | epub_to_md | EPUB 전자책의 텍스트 내용만 추출해 Markdown으로 변환하는 GUI 도구 | 완료 | [tools/epub_to_md](tools/epub_to_md) | [PRD](tools/epub_to_md/docs/PRD.md) |
 | subtitle_tool | MP4 음성 추출, Whisper 기반 SRT 생성, SRT→TXT 변환, Claude 기반 자막 교정을 제공하는 통합 GUI 도구 | 완료 | [tools/subtitle_tool](tools/subtitle_tool) | [PRD](tools/subtitle_tool/docs/PRD.md) |
-| doc_converter | PDF/DOCX/Markdown 파일을 GUI에서 상호 변환하는 도구 (제목·목록·표 서식 유지, 이미지 제외) | 개발중 (Phase 0~2 완료·승인. Phase 3: PDF→md 구현으로 4방향 전체 동작, 코드 리뷰 대기 중) | [tools/doc_converter](tools/doc_converter) | [PRD](tools/doc_converter/docs/PRD.md) · [SRS](tools/doc_converter/docs/SRS.md) · [Implementation Plan](tools/doc_converter/docs/IMPLEMENTATION_PLAN.md) |
+| doc_converter | PDF/DOCX/Markdown 파일을 GUI에서 상호 변환하는 도구 (제목·목록·표 서식 유지, 이미지 제외) | 완료 (Phase 0~3 전체 구현·코드 리뷰 승인. 4방향 변환 전체 동작) | [tools/doc_converter](tools/doc_converter) | [PRD](tools/doc_converter/docs/PRD.md) · [SRS](tools/doc_converter/docs/SRS.md) · [Implementation Plan](tools/doc_converter/docs/IMPLEMENTATION_PLAN.md) |
