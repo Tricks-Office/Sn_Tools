@@ -112,14 +112,22 @@ def convert(input_path: Path, output_path: Path) -> EngineOutcome:
             story.append(Paragraph(f"{marker} {_escape(block.text)}", style))
         elif isinstance(block, TableBlock):
             if block.rows:
-                data = [[_escape(cell) for cell in row] for row in block.rows]
+                # `Table`에 일반 문자열을 그대로 전달하면 ReportLab이 이를 마크업으로
+                # 해석하지 않고 문자 그대로 그리므로, `_escape()`한 문자열을 넣으면
+                # "&amp;" 같은 엔터티가 원문 대신 출력된다(FR-34 위반). 셀마다
+                # `Paragraph`로 감싸야 mini-XML 이스케이프가 올바르게 해석되고,
+                # 긴 텍스트의 줄바꿈도 함께 지원된다.
+                cell_style = ParagraphStyle(
+                    "TableCell", fontName=FONT_NAME, fontSize=_BODY_SIZE, leading=_BODY_SIZE * 1.2
+                )
+                data = [
+                    [Paragraph(_escape(cell), cell_style) for cell in row] for row in block.rows
+                ]
                 table = Table(data)
                 table.setStyle(
                     TableStyle(
                         [
                             ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
-                            ("FONTNAME", (0, 0), (-1, -1), FONT_NAME),
-                            ("FONTSIZE", (0, 0), (-1, -1), _BODY_SIZE),
                             ("VALIGN", (0, 0), (-1, -1), "TOP"),
                         ]
                     )

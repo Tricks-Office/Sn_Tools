@@ -42,6 +42,7 @@ python -m venv .venv
 - 2026-08-29 11:10 +08:00: 위 명령을 실제로 실행해 **35 passed**(0 failed, 0 skipped)를 확인함(HTML 마크업 노출 수정 후 실행 기준). 대체 하네스가 아닌 정식 `pytest` 바이너리로 실행함.
 - 2026-08-29 11:28 +08:00: HTML 주석 내부에 `>`가 있는 경우(`<!-- retained > suffix -->`)까지 완전히 제거하도록 수정한 뒤 동일한 명령으로 재실행해 **36 passed**(0 failed, 0 skipped) 확인함(신규 회귀 테스트 `test_html_comment_containing_angle_bracket_is_removed_entirely` 포함). 매번 새 가상환경(`.venv_verify`, 커밋 대상 아님)을 생성해 실행했으므로 위 설치 명령만으로 동일 결과가 재현됨.
 - 2026-08-29 11:37 +08:00: Phase 1(md→PDF, `tests/test_md_to_pdf.py` 6개 추가) 및 중첩 글머리 마커 수정 반영 후 재실행해 **42 passed**(0 failed, 0 skipped) 확인함.
+- 2026-08-29 11:51 +08:00: 코드 리뷰(Phase 1)에서 지적된 표 셀 특수문자(`&`, `<`, `>`) 이스케이프 노출 결함을 수정(표 셀을 일반 문자열 대신 `Paragraph`로 감쌈)하고 회귀 테스트 `test_table_cell_special_characters_are_rendered_literally`를 추가한 뒤 재실행해 **43 passed**(0 failed, 0 skipped) 확인함. 별도 스크립트로 PDF를 직접 생성해 "A & B", "5 > 3", "C < D", "R&D 부서"가 엔터티 문자열 없이 그대로 렌더링되는 것을 시각적으로도 확인함.
 
 ## Phase 0 수동 확인 항목
 

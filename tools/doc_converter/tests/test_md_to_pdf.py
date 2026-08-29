@@ -66,6 +66,24 @@ def test_basic_structure_preserved_in_order(tmp_path: Path) -> None:
         assert table[1] == ["1", "2"]
 
 
+def test_table_cell_special_characters_are_rendered_literally(tmp_path: Path) -> None:
+    """FR-34: 표 셀 텍스트는 그대로 반영돼야 한다. `Table`에 이미 이스케이프된 문자열을
+    직접 넘기면 ReportLab이 마크업으로 해석하지 않아 "&amp;" 같은 엔터티 문자열이
+    그대로 출력되는 결함이 있었다(코드 리뷰 발견 사항)."""
+    md_text = "| a | b |\n| --- | --- |\n| A & B | 5 > 3 |\n"
+    input_path = _write_md(tmp_path, md_text)
+    output_path = tmp_path / "output.pdf"
+    convert(input_path, output_path)
+
+    with pdfplumber.open(str(output_path)) as pdf:
+        table = pdf.pages[0].extract_tables()[0]
+
+    assert table[1][0] == "A & B"
+    assert table[1][1] == "5 > 3"
+    assert "&amp;" not in table[1][0]
+    assert "&gt;" not in table[1][1]
+
+
 def test_nested_and_ordered_lists_have_distinct_markers(tmp_path: Path) -> None:
     md_text = "- 상위\n  - 하위1\n  - 하위2\n\n1. 순서1\n2. 순서2\n"
     input_path = _write_md(tmp_path, md_text)
