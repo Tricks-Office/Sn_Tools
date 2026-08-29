@@ -40,6 +40,14 @@ def precheck(input_path: Path) -> Optional[Tuple[ResultStatus, str]]:
         header = f.read(8)
 
     if header.startswith(_ZIP_SIGNATURE):
+        # ZIP 시그니처만으로는 유효한 OOXML(.docx)인지 보장할 수 없다. 실제로
+        # 열어 보고 실패하면 이 자리에서 고정 사유로 확정한다 — 그래야 이후
+        # convert()에서 예외가 나 파이프라인의 일반 예외 문자열(타입명 접두사
+        # 포함)로 기록되는 대신, FR-47이 요구하는 정확한 문구가 남는다.
+        try:
+            Document(str(input_path))
+        except Exception:
+            return (ResultStatus.FAILURE, _CORRUPTED_REASON)
         return None
 
     if header.startswith(_OLE_SIGNATURE):

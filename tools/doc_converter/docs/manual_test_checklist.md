@@ -50,6 +50,7 @@ python -m venv .venv
 - 2026-08-29 11:37 +08:00: Phase 1(md→PDF, `tests/test_md_to_pdf.py` 6개 추가) 및 중첩 글머리 마커 수정 반영 후 재실행해 **42 passed**(0 failed, 0 skipped) 확인함.
 - 2026-08-29 11:51 +08:00: 코드 리뷰(Phase 1)에서 지적된 표 셀 특수문자(`&`, `<`, `>`) 이스케이프 노출 결함을 수정(표 셀을 일반 문자열 대신 `Paragraph`로 감쌈)하고 회귀 테스트 `test_table_cell_special_characters_are_rendered_literally`를 추가한 뒤 재실행해 **43 passed**(0 failed, 0 skipped) 확인함. 별도 스크립트로 PDF를 직접 생성해 "A & B", "5 > 3", "C < D", "R&D 부서"가 엔터티 문자열 없이 그대로 렌더링되는 것을 시각적으로도 확인함.
 - 2026-08-29 12:09 +08:00: Phase 2(docx→md, `tests/test_docx_to_md.py` 12개 추가: 순서 보존, 표 이스케이프, 병합 셀 경고, OOXML 번호/글머리 목록, 하이퍼링크·이미지 대체 텍스트, 암호화/레거시/손상 판정) 반영 후 재실행해 **55 passed**(0 failed, 0 skipped) 확인함. 실제 `python-docx`로 생성한 `.docx` fixture를 매 테스트마다 재현 가능하게 생성했으며(`tests/fixtures/generate_fixtures.py`), 암호화 OLE 스트림 판정 2건만 실제 암호화 파일을 오픈소스로 만들 수 없어 `olefile.OleFileIO`를 테스트 대역으로 대체함.
+- 2026-08-29 12:16 +08:00: 코드 리뷰(Phase 2)에서 지적된 "ZIP 시그니처는 있지만 손상된 DOCX"의 실패 사유 불일치 결함을 수정(해당 판정을 `convert()`의 런타임 예외 대신 `precheck()`에서 실제로 열어보고 고정 사유로 확정하도록 변경)하고 정확한 재현 사례(`PK\x03\x04` + 무의미한 바이트)로 회귀 테스트 2건을 추가한 뒤 재실행해 **57 passed**(0 failed, 0 skipped) 확인함.
 
 ## Phase 0 수동 확인 항목
 

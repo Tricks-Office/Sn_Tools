@@ -235,6 +235,20 @@ def test_precheck_garbage_bytes_is_failure(tmp_path: Path) -> None:
     assert status is ResultStatus.FAILURE
 
 
+def test_precheck_zip_signature_but_corrupted_docx_has_fixed_reason(tmp_path: Path) -> None:
+    """ZIP 로컬 파일 시그니처는 있지만 유효한 OOXML이 아닌 손상 파일도, 런타임
+    예외 문자열이 아니라 FR-47이 요구하는 고정 사유로 판정돼야 한다(코드 리뷰
+    발견 사항)."""
+    input_path = tmp_path / "corrupted.docx"
+    input_path.write_bytes(b"PK\x03\x04" + b"\x00" * 30)
+
+    result = precheck(input_path)
+    assert result is not None
+    status, reason = result
+    assert status is ResultStatus.FAILURE
+    assert reason == "손상되었거나 유효하지 않은 DOCX 파일"
+
+
 def test_precheck_short_circuits_conversion_via_pipeline(tmp_path: Path) -> None:
     input_path = tmp_path / "garbage.docx"
     input_path.write_bytes(b"not a real docx file at all")
@@ -243,4 +257,18 @@ def test_precheck_short_circuits_conversion_via_pipeline(tmp_path: Path) -> None
         input_path, None, ".md", convert, precheck=precheck, confirm_overwrite=lambda _p: True
     )
     assert result.status is ResultStatus.FAILURE
+    assert not result.output_path.exists()
+
+
+def test_corrupted_zip_docx_reported_with_fixed_reason_through_pipeline(tmp_path: Path) -> None:
+    """precheck가 손상 ZIP-DOCX을 걸러내므로, 파이프라인을 통과해도 convert()의
+    런타임 예외 문자열이 아니라 고정 사유가 그대로 기록돼야 한다."""
+    input_path = tmp_path / "corrupted.docx"
+    input_path.write_bytes(b"PK\x03\x04" + b"\x00" * 30)
+
+    result = convert_single_file(
+        input_path, None, ".md", convert, precheck=precheck, confirm_overwrite=lambda _p: True
+    )
+    assert result.status is ResultStatus.FAILURE
+    assert result.reason == "손상되었거나 유효하지 않은 DOCX 파일"
     assert not result.output_path.exists()
