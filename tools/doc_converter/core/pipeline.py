@@ -58,6 +58,9 @@ def convert_single_file(
 
     try:
         atomic_write(output_path, writer)
+    except UnicodeDecodeError:
+        # FR-12: .md 입력 디코딩 실패는 사유를 "인코딩 오류"로 고정한다.
+        return ConversionResult(input_path, output_path, ResultStatus.FAILURE, "인코딩 오류")
     except Exception as exc:  # noqa: BLE001 - 파일 단위 예외 격리(FR-9)
         return ConversionResult(input_path, output_path, ResultStatus.FAILURE, f"{type(exc).__name__}: {exc}")
 

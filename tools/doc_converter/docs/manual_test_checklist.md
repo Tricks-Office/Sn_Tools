@@ -21,10 +21,39 @@ Plan 4장의 스파이크 실행 결과를 여기에 기록한다.
 - 추가 확인: `MarkdownIt("commonmark").enable("table")`로 표 토큰이 정상 파싱됨을 확인. `Document().iter_inner_content`가 python-docx 1.2.0에 존재함을 확인. `C:\Windows\Fonts\malgun.ttf`(맑은 고딕) 파일이 이 개발 환경에 존재함을 확인.
 - 결론: SRS 8장/Implementation Plan 4장의 "wheel 설치 가능 여부" 스파이크를 통과했다. `requirements.txt`/`requirements-dev.txt`에 위 버전을 반영했다.
 
+## 정식 pytest 실행 기록
+
+기본 시스템 Python(3.14.5)에는 `pytest`가 설치되어 있지 않아, 위 스파이크에서 확정한
+버전으로 전용 가상환경을 만들어 실행해야 한다:
+
+```
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt -r requirements-dev.txt
+.venv\Scripts\python -m pytest tools/doc_converter/tests -v
+```
+
+- 2026-08-29 11:10 +08:00: 위 명령을 실제로 실행해 **35 passed**(0 failed, 0 skipped)를 확인함(HTML 마크업 노출 수정 후 실행 기준). 대체 하네스가 아닌 정식 `pytest` 바이너리로 실행함.
+- 2026-08-29 11:28 +08:00: HTML 주석 내부에 `>`가 있는 경우(`<!-- retained > suffix -->`)까지 완전히 제거하도록 수정한 뒤 동일한 명령으로 재실행해 **36 passed**(0 failed, 0 skipped) 확인함(신규 회귀 테스트 `test_html_comment_containing_angle_bracket_is_removed_entirely` 포함). 매번 새 가상환경(`.venv_verify`, 커밋 대상 아님)을 생성해 실행했으므로 위 설치 명령만으로 동일 결과가 재현됨.
+
 ## Phase 0 수동 확인 항목
+
+코드 리뷰(2026-08-29, `CODE_REVIEW_2026-08-29_PHASE0.md`)에서 "개별 모드 덮어쓰기
+확인 대화상자 동작"과 "폴더 모드 배치 요약 표시"는 실제로는 자동화 가능한 항목이라는
+지적을 받아 `tests/test_gui.py`의 다음 테스트로 대체했다(모달 대화상자는
+`monkeypatch`로 무음 처리하고 호출 여부·인자를 assertion으로 확인):
+
+- `test_individual_mode_conflict_invokes_confirmation_dialog` — 개별 모드 충돌 시
+  `messagebox.askyesno`가 호출되고, 거부하면 건너뜀으로 기록되며 기존 파일이
+  보존되는지 확인
+- `test_folder_mode_batch_summary_reflects_results` — 폴더 모드 종료 시
+  `summary_var`에 상태별 개수가 정확히 반영되는지 확인
+- `test_gui_continues_after_failure_with_next_conversion` — 실패 처리 직후 같은
+  탭에서 다른 파일을 이어서 처리하면 정상 동작하는지 확인
+
+아래 한 항목은 처음에 "이 환경에 Word/LibreOffice 미설치"로 잘못 적었으나(경로를
+`Program Files (x86)`에서만 찾아 놓쳤음), 재확인 결과 `C:\Program Files\Microsoft
+Office\root\Office16\WINWORD.EXE`에 Word가 설치되어 있어 실제로 실행·확인했다.
 
 | 항목 | 확인 방법 | 날짜 | 결과 | 확인자 |
 |---|---|---|---|---|
-| md→docx 결과 문서의 스타일(제목/목록/표) 시각적 확인 | 제목·중첩 목록·표가 섞인 `.md`를 변환해 Word/LibreOffice로 열어 확인 | | | |
-| 개별 모드 GUI 덮어쓰기 확인 대화상자 동작 | 기존 파일이 있는 상태에서 개별 모드로 변환 시도 | | | |
-| 폴더 모드 배치 요약 표시 | 여러 파일이 섞인 폴더로 변환 실행 후 요약 문구 확인 | | | |
+| md→docx 결과 문서의 스타일(제목/목록/표) 시각적 확인 | 제목(H1/H2)·중첩 글머리 목록·순서 목록·표·본문이 섞인 `.md`를 변환한 뒤 `pywin32`로 Word를 직접 열어 스타일을 검사하고, PDF로 내보내 1페이지 렌더링을 시각적으로 확인 | 2026-08-29 11:12 +08:00 | **Pass**. Word가 파일을 오류 없이 열었고 문단 스타일에서 "제목 1", "제목 2", "글머리 기호", "번호 매기기", "표 격자"가 모두 확인됨. 표 셀(1,1)="열1", (2,2)="값2"로 내용 일치. PDF로 내보낸 렌더링을 직접 확인한 결과 한글이 깨지지 않고, 제목 2단계·중첩 글머리 목록(들여쓰기 2단계)·순서 목록(1./2.)·2x2 표 테두리가 모두 정상 표시되며 텍스트 겹침/잘림 없이 1페이지에 출력됨 | Claude (Word COM 자동화 + PDF 렌더링 직접 확인) |

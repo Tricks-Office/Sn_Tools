@@ -132,3 +132,107 @@ def test_invalid_utf8_input_raises_unicode_decode_error(tmp_path: Path) -> None:
 
     with pytest.raises(UnicodeDecodeError):
         convert(input_path, output_path)
+
+
+def test_invalid_utf8_input_reported_as_encoding_error_through_pipeline(tmp_path: Path) -> None:
+    """FR-12 계약: 파이프라인을 통과하면 실패 사유가 정확히 '인코딩 오류'여야 한다."""
+    from core.pipeline import convert_single_file
+
+    input_path = tmp_path / "bad.md"
+    input_path.write_bytes(b"\xff\xfe\x00# broken")
+
+    result = convert_single_file(
+        input_path, None, ".docx", convert, precheck=None, confirm_overwrite=lambda _p: True
+    )
+    assert result.status is ResultStatus.FAILURE
+    assert result.reason == "인코딩 오류"
+    assert not result.output_path.exists()
+
+
+def test_fenced_code_block_text_is_preserved(tmp_path: Path) -> None:
+    """지원 구조는 아니지만 PRD/SRS 비범위에 없으므로 코드 블록 텍스트도 유실되면 안 된다."""
+    md_text = "Before\n\n```\nprint(\"lost\")\n```\n\nAfter\n"
+    input_path = _write_md(tmp_path, md_text)
+    output_path = tmp_path / "output.docx"
+
+    outcome = convert(input_path, output_path)
+    assert outcome.status is ResultStatus.SUCCESS
+
+    document = Document(str(output_path))
+    full_text = "\n".join(p.text for p in document.paragraphs)
+    assert "Before" in full_text
+    assert "print" in full_text and "lost" in full_text
+    assert "After" in full_text
+
+
+def test_indented_code_block_text_is_preserved(tmp_path: Path) -> None:
+    md_text = "Before\n\n    indented code line\n\nAfter\n"
+    input_path = _write_md(tmp_path, md_text)
+    output_path = tmp_path / "output.docx"
+    convert(input_path, output_path)
+
+    document = Document(str(output_path))
+    full_text = "\n".join(p.text for p in document.paragraphs)
+    assert "Before" in full_text
+    assert "indented code line" in full_text
+    assert "After" in full_text
+
+
+def test_html_block_text_is_preserved(tmp_path: Path) -> None:
+    md_text = "Before\n\n<div>visible text</div>\n\nAfter\n"
+    input_path = _write_md(tmp_path, md_text)
+    output_path = tmp_path / "output.docx"
+    convert(input_path, output_path)
+
+    document = Document(str(output_path))
+    full_text = "\n".join(p.text for p in document.paragraphs)
+    assert "Before" in full_text
+    assert "visible text" in full_text
+    assert "After" in full_text
+    assert "<div>" not in full_text
+    assert "</div>" not in full_text
+
+
+def test_html_inline_tags_are_stripped_but_surrounding_text_kept(tmp_path: Path) -> None:
+    md_text = "before <b>bold</b> after\n"
+    input_path = _write_md(tmp_path, md_text)
+    output_path = tmp_path / "output.docx"
+    convert(input_path, output_path)
+
+    document = Document(str(output_path))
+    full_text = "\n".join(p.text for p in document.paragraphs)
+    assert "before" in full_text
+    assert "bold" in full_text
+    assert "after" in full_text
+    assert "<b>" not in full_text
+    assert "</b>" not in full_text
+
+
+def test_html_comment_is_removed_entirely(tmp_path: Path) -> None:
+    md_text = "Before\n\n<!-- secret comment -->\n\nAfter\n"
+    input_path = _write_md(tmp_path, md_text)
+    output_path = tmp_path / "output.docx"
+    convert(input_path, output_path)
+
+    document = Document(str(output_path))
+    full_text = "\n".join(p.text for p in document.paragraphs)
+    assert "Before" in full_text
+    assert "After" in full_text
+    assert "secret comment" not in full_text
+    assert "<!--" not in full_text
+
+
+def test_html_comment_containing_angle_bracket_is_removed_entirely(tmp_path: Path) -> None:
+    """주석 내부에 '>'가 있어도(예: 코드/비교 연산자 인용) 통째로 제거돼야 한다."""
+    md_text = "Before\n\n<!-- retained > suffix -->\n\nAfter\n"
+    input_path = _write_md(tmp_path, md_text)
+    output_path = tmp_path / "output.docx"
+    convert(input_path, output_path)
+
+    document = Document(str(output_path))
+    full_text = "\n".join(p.text for p in document.paragraphs)
+    assert "Before" in full_text
+    assert "After" in full_text
+    assert "retained" not in full_text
+    assert "suffix" not in full_text
+    assert "-->" not in full_text

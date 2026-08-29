@@ -147,6 +147,24 @@ class ConversionTab(ttk.Frame):
             f"'{output_path.name}' 파일이 이미 존재합니다. 덮어쓸까요?",
         )
 
+    def _validate_before_run(
+        self, input_path: Path, output_dir: Optional[Path], is_folder_mode: bool
+    ) -> Optional[str]:
+        """실행 전 입력/출력 경로를 검증한다(SRS 5.1). 문제가 있으면 오류
+        메시지를, 없으면 None을 반환한다."""
+        if is_folder_mode:
+            if not input_path.is_dir():
+                return f"'{input_path}' 폴더를 찾을 수 없습니다."
+        else:
+            if not input_path.is_file():
+                return f"'{input_path}' 파일을 찾을 수 없습니다."
+            expected_ext = self.config_["input_ext"].lower()
+            if input_path.suffix.lower() != expected_ext:
+                return f"입력 파일은 {self.config_['input_ext']} 확장자여야 합니다."
+        if output_dir is not None and not output_dir.is_dir():
+            return f"출력 폴더 '{output_dir}'를 찾을 수 없습니다."
+        return None
+
     def _run(self) -> None:
         input_str = self.input_var.get().strip()
         if not input_str:
@@ -156,12 +174,18 @@ class ConversionTab(ttk.Frame):
         output_str = self.output_var.get().strip()
         output_dir: Optional[Path] = Path(output_str) if output_str else None
 
+        is_folder_mode = self.mode_var.get() == "folder"
+
+        validation_error = self._validate_before_run(input_path, output_dir, is_folder_mode)
+        if validation_error:
+            messagebox.showerror("오류", validation_error)
+            return
+
         self.log_text.configure(state="normal")
         self.log_text.delete("1.0", "end")
         self.log_text.configure(state="disabled")
         self.summary_var.set("")
 
-        is_folder_mode = self.mode_var.get() == "folder"
         if is_folder_mode:
             targets = list_target_files(input_path, self.config_["input_ext"])
             if not targets:

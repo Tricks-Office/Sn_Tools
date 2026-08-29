@@ -198,3 +198,60 @@ def test_batch_summary_format_includes_all_five_states() -> None:
     formatted = summary.format()
     for status in ResultStatus:
         assert status.value in formatted
+
+
+def test_convert_batch_empty_input_list_returns_zero_summary() -> None:
+    """폴더 모드에서 대상 파일이 하나도 없을 때 배치 요약은 모든 상태가 0이어야 한다."""
+
+    def engine(_input_path: Path, out_path: Path) -> EngineOutcome:
+        out_path.write_text("unused", encoding="utf-8")
+        return EngineOutcome(status=ResultStatus.SUCCESS)
+
+    results, summary = convert_batch([], None, ".txt", engine, is_folder_mode=True)
+
+    assert results == []
+    assert all(count == 0 for count in summary.counts.values())
+
+
+def test_convert_single_file_write_permission_error_reported_as_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """출력 폴더 쓰기 권한이 없는 경우를 테스트 대역(mock)으로 재현한다.
+
+    Windows NTFS ACL은 os.chmod로 신뢰성 있게 재현하기 어려우므로, 원자적
+    저장이 내부적으로 호출하는 storage.atomic_write 자체를 PermissionError를
+    던지는 대역으로 교체해 파이프라인이 이를 실패로 격리하는지 확인한다.
+    """
+    import core.pipeline as pipeline_module
+
+    def fake_atomic_write(dest: Path, writer) -> None:
+        raise PermissionError("접근이 거부되었습니다")
+
+    monkeypatch.setattr(pipeline_module, "atomic_write", fake_atomic_write)
+
+    input_path = tmp_path / "a.md"
+    input_path.write_text("# t", encoding="utf-8")
+
+    def engine(_input_path: Path, out_path: Path) -> EngineOutcome:
+        return EngineOutcome(status=ResultStatus.SUCCESS)
+
+    result = convert_single_file(
+        input_path, None, ".txt", engine, precheck=None, confirm_overwrite=lambda _p: True
+    )
+    assert result.status is ResultStatus.FAILURE
+    assert "PermissionError" in (result.reason or "")
+
+
+def test_atomic_write_propagates_permission_error_from_mkstemp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import tempfile as tempfile_module
+
+    def fake_mkstemp(*args, **kwargs):
+        raise PermissionError("접근이 거부되었습니다")
+
+    monkeypatch.setattr(tempfile_module, "mkstemp", fake_mkstemp)
+
+    dest = tmp_path / "result.txt"
+    with pytest.raises(PermissionError):
+        atomic_write(dest, lambda _p: None)

@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Optional, Union
@@ -24,7 +25,21 @@ _MARKUP_TOKEN_TYPES = {
     "s_close",
     "link_open",
     "link_close",
+    # 인라인 원시 HTML 태그(예: <b>, </b>)도 서식 마크업으로 취급해 버린다.
+    # 태그로 감싸인 텍스트는 별도의 text 토큰으로 이미 존재하므로 그대로 남는다.
+    "html_inline",
 }
+
+# html_block에서 태그와 HTML 주석(<!-- ... -->)을 제거하기 위한 패턴.
+# 주석은 내부에 '>'가 있어도 완전히 제거되도록 태그 제거보다 먼저, 비탐욕(lazy)
+# 매칭으로 첫 "-->"까지를 통째로 지운다. 그 다음 남은 일반 태그를 제거한다.
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_HTML_TAG_RE = re.compile(r"<[^>]*>", re.DOTALL)
+
+
+def _strip_html_markup(raw: str) -> str:
+    without_comments = _HTML_COMMENT_RE.sub("", raw)
+    return _HTML_TAG_RE.sub("", without_comments)
 
 
 def get_parser() -> MarkdownIt:
@@ -157,6 +172,31 @@ def parse_blocks(markdown_text: str) -> List[Block]:
             i += 3
             continue
 
+        if tok.type in ("fence", "code_block"):
+            # 코드 블록(````` 또는 4칸 들여쓰기)은 지원 구조(제목/목록/표)는
+            # 아니지만, PRD/SRS 어디에도 비범위로 명시되지 않았으므로 텍스트를
+            # 조용히 버리지 않고 본문 문단으로 보존한다.
+            text = (tok.content or "").replace("\r\n", "\n").strip("\n").replace("\n", " ")
+            if text:
+                blocks.append(ParagraphBlock(text=text))
+            i += 1
+            continue
+
+        if tok.type == "html_block":
+            # 원시 HTML 블록은 렌더링하지 않되, 태그·주석은 제거하고 표시
+            # 텍스트만 남긴다(FR-16과 동일한 "마크업 제거, 텍스트 보존" 원칙).
+            text = _strip_html_markup(tok.content or "").strip().replace("\n", " ")
+            if text:
+                blocks.append(ParagraphBlock(text=text))
+            i += 1
+            continue
+
+        # 그 외 토큰(hr, blockquote_open/close 등)은 일반적으로 표시 텍스트가
+        # 없다. 혹시 남아 있는 텍스트를 발견하면(향후 CommonMark 확장 등)
+        # 조용히 버리지 않고 본문 문단으로 보존하는 안전망이다.
+        leftover = getattr(tok, "content", "") or ""
+        if leftover.strip():
+            blocks.append(ParagraphBlock(text=leftover.strip().replace("\n", " ")))
         i += 1
 
     return blocks
