@@ -111,6 +111,163 @@ def add_custom_numbered_paragraph(
     return paragraph
 
 
+# ---------------------------------------------------------------------------
+# PDF fixture 생성 (Implementation Plan Phase 3). 저수준 reportlab canvas API로
+# 줄 위치·글자 크기를 직접 제어해 SRS 9장의 PDF→md 시나리오(문단 분리, 다중
+# 목록 항목 등)를 정밀하게 재현한다.
+# ---------------------------------------------------------------------------
+
+_PDF_FONT_NAME = "MalgunGothic"
+_PDF_FONT_PATH = Path(r"C:\Windows\Fonts\malgun.ttf")
+_pdf_font_registered = False
+
+
+def _ensure_pdf_font_registered() -> None:
+    global _pdf_font_registered
+    if not _pdf_font_registered:
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        pdfmetrics.registerFont(TTFont(_PDF_FONT_NAME, str(_PDF_FONT_PATH)))
+        _pdf_font_registered = True
+
+
+def build_pdf_from_lines(path: Path, lines, line_gap_factor: float = 1.3) -> None:
+    """줄 목록으로 단일 페이지 PDF를 만든다(문자/줄/블록 그룹화 테스트용).
+
+    `lines`는 `{"text": str, "size": float, "extra_gap": float(기본 0)}` 형태의
+    dict 목록이다. 각 줄은 이전 줄 기준선에서 `size * line_gap_factor + extra_gap`
+    만큼 아래로 이동한 위치에 그려진다. `extra_gap`으로 의도적으로 큰 간격(문단
+    분리 조건인 대표 크기의 1.5배 초과)을 만들 수 있다.
+    """
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    _ensure_pdf_font_registered()
+    c = canvas.Canvas(str(path), pagesize=A4)
+    _, height = A4
+    y = height - 72
+    for index, item in enumerate(lines):
+        text = item["text"]
+        size = item["size"]
+        extra_gap = item.get("extra_gap", 0)
+        if index > 0:
+            y -= size * line_gap_factor + extra_gap
+        c.setFont(_PDF_FONT_NAME, size)
+        c.drawString(72, y, text)
+    c.save()
+
+
+def build_pdf_with_table(
+    path: Path,
+    rows,
+    before_text: Optional[str] = None,
+    after_text: Optional[str] = None,
+    body_size: float = 11,
+) -> None:
+    """본문 문단 사이에 표가 있는 PDF를 만든다(FR-18/FR-23 표-본문 순서·중복
+    제거 테스트, FR-15 이스케이프 테스트용). 표 셀은 일반 문자열로 전달해
+    `|`·`\\` 같은 문자가 원문 그대로 렌더링되게 한다."""
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import cm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    _ensure_pdf_font_registered()
+    document = SimpleDocTemplate(
+        str(path), pagesize=A4, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm, bottomMargin=2 * cm
+    )
+    style = ParagraphStyle("Body", fontName=_PDF_FONT_NAME, fontSize=body_size, leading=body_size * 1.4)
+    story = []
+    if before_text:
+        story.append(Paragraph(before_text, style))
+        story.append(Spacer(1, 12))
+    data = [[str(cell) for cell in row] for row in rows]
+    table = Table(data)
+    table.setStyle(
+        TableStyle(
+            [
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+                ("FONTNAME", (0, 0), (-1, -1), _PDF_FONT_NAME),
+                ("FONTSIZE", (0, 0), (-1, -1), body_size),
+            ]
+        )
+    )
+    story.append(table)
+    if after_text:
+        story.append(Spacer(1, 12))
+        story.append(Paragraph(after_text, style))
+    document.build(story)
+
+
+def build_pdf_with_mixed_size_line(
+    path: Path, before: str, emphasized: str, after: str, base_size: float = 11, big_size: float = 16
+) -> None:
+    """한 줄 안에 크기가 다른 텍스트가 섞인 PDF를 만든다(FR-20 대표 크기 테스트용).
+    같은 세로 기준선(baseline)에 이어서 그려 시각적으로 한 줄처럼 보이게 한다."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    _ensure_pdf_font_registered()
+    c = canvas.Canvas(str(path), pagesize=A4)
+    _, height = A4
+    y = height - 72
+    x = 72
+    c.setFont(_PDF_FONT_NAME, base_size)
+    c.drawString(x, y, before)
+    x += c.stringWidth(before, _PDF_FONT_NAME, base_size)
+    c.setFont(_PDF_FONT_NAME, big_size)
+    c.drawString(x, y, emphasized)
+    x += c.stringWidth(emphasized, _PDF_FONT_NAME, big_size)
+    c.setFont(_PDF_FONT_NAME, base_size)
+    c.drawString(x, y, after)
+    c.save()
+
+
+def build_pdf_with_image_between_text(path: Path, before_text: str, after_text: str, size: float = 11) -> None:
+    """본문 중간에 이미지가 삽입된 PDF를 만든다(FR-28 이미지 미추출 테스트용)."""
+    import io
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    _ensure_pdf_font_registered()
+    png_bytes = base64.b64decode(_PNG_1X1_BASE64)
+    image = ImageReader(io.BytesIO(png_bytes))
+
+    c = canvas.Canvas(str(path), pagesize=A4)
+    _, height = A4
+    y = height - 72
+    c.setFont(_PDF_FONT_NAME, size)
+    c.drawString(72, y, before_text)
+    y -= 60
+    c.drawImage(image, 72, y, width=40, height=40, mask="auto")
+    y -= 40
+    c.setFont(_PDF_FONT_NAME, size)
+    c.drawString(72, y, after_text)
+    c.save()
+
+
+def build_pdf_with_no_text_layer(path: Path) -> None:
+    """텍스트 레이어가 없는(스캔 이미지 기반으로 추정되는) PDF를 만든다(FR-46
+    테스트용). 문자를 그리지 않고 이미지/도형만 그린다."""
+    import io
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    png_bytes = base64.b64decode(_PNG_1X1_BASE64)
+    image = ImageReader(io.BytesIO(png_bytes))
+
+    c = canvas.Canvas(str(path), pagesize=A4)
+    _, height = A4
+    c.drawImage(image, 72, height - 200, width=400, height=150, mask="auto")
+    c.save()
+
+
 def main() -> None:
     print(
         "이 파일은 재사용 가능한 fixture 생성 헬퍼 모음입니다. "

@@ -1,6 +1,5 @@
 -r requirements.txt
 pytest>=9.1.1
-pdfplumber>=0.11.10
 
-# pdfplumber는 Phase 1에서는 md->PDF 결과 검증용 테스트 전용 의존성이며,
-# Phase 3에서 requirements.txt의 런타임 의존성으로 승격되고 동일 버전을 재사용한다.
+# pdfplumber는 Phase 3부터 requirements.txt의 런타임 의존성으로 승격됐다
+# (Phase 1에서는 md->PDF 결과 검증용 테스트 전용 의존성으로만 썼다).

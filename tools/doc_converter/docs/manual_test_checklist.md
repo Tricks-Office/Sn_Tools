@@ -34,6 +34,26 @@ Plan 4장의 스파이크 실행 결과를 여기에 기록한다.
 - 결과: **성공**(설계와 일치하되 한 가지 중요한 사실 확인). `iter_inner_content()`가 `Run`/`Hyperlink`를 정확한 순서로 반환하고 `Hyperlink.text`가 표시 텍스트를 준다. 이미지의 `descr`은 저장 후 다시 열어도 유지된다. `document.part.numbering_part.element`로 numbering.xml에 접근 가능하며 `w:abstractNum`/`w:num`/`w:lvl`/`w:numFmt` 구조가 확인 문서와 일치했다. **다만 python-docx의 내장 `List Bullet`/`List Number` 스타일은 문단에 `w:numPr`을 자동으로 추가하지 않는다**(스타일 자체가 `w:lvl/w:pStyle`로 연결됨) — 이는 FR-38의 "numPr 우선, 스타일명 폴백" 2단계 설계가 실제로 필요한 이유를 실증한다.
 - 결론: `core/docx_to_md.py`의 numPr 해석 로직과 스타일명 폴백을 위 확인 결과 그대로 구현했다(수정 불필요, 설계 검증만 수행).
 
+### 2026-08-29 12:20 +08:00 — Phase 3 선행 스파이크: pdfplumber/pypdf 실동작 확인 및 fixture 보정
+
+- 방법: `reportlab`으로 생성한 PDF를 `pdfplumber`로 열어 (1) `page.chars`의 키(`doctop`/`top`/`bottom`/`size`/`x0`/`x1`) 확인, (2) `page.find_tables()`와 `table.extract()`가 바로 `[[셀,...]]` 구조를 주는지 확인, (3) `pypdf.PdfWriter.encrypt()`로 실제 암호화 PDF를 만들고 `PdfReader.is_encrypted`/`pdfplumber.open()` 동작 확인, (4) 문단 간격을 정밀 제어하는 `build_pdf_from_lines` fixture 헬퍼로 실제 gap(pt) 값을 측정해 FR-21의 "대표 크기의 1.5배" 임계값과 비교.
+- 결과: **성공**. `find_tables()`+`table.extract()`로 표를 바로 `[[str,...]]`로 얻을 수 있어 별도 셀 좌표 계산이 필요 없음을 확인. `pypdf`로 실제 열리는 암호화 PDF를 만들 수 있어(DOCX와 달리) 테스트 대역 없이 진짜 암호화 파일로 FR-45를 검증함. 일반 줄 간격(1.3배 줄간격)에서 측정된 gap은 ~3.3pt(11pt 기준, 임계값 16.5pt의 20%)였고, 의도적으로 큰 간격(2×크기 추가)을 주면 gap이 ~25pt로 임계값을 확실히 초과해 문단 분리 조건을 안정적으로 재현할 수 있음을 확인.
+- **버그 발견 및 수정**: 혼합 크기 줄(같은 줄에 11pt와 16pt가 섞인 경우) 계산 중, `_group_chars_into_lines()`가 문자를 `(doctop, x0)` 튜플로 한 번에 정렬하고 있었는데, 크기가 다른 글자는 같은 기준선에 있어도 `doctop`이 달라져(글자가 클수록 ascent가 커서 doctop이 더 작아짐) 정렬 결과가 실제 읽기 순서와 어긋나는 결함을 발견했다(`"BIG"`이 문장 중간에 있는데 맨 앞으로 나옴). doctop 근접도로 먼저 세로 클러스터(줄)를 만들고, 그 안에서 다시 `x0`로 좌→우 정렬하는 2단계 방식으로 수정해 해결했다(회귀 테스트 `test_mixed_size_line_stays_single_block`).
+- **실제 왕복(round-trip) 검증**: `md_to_pdf.convert()`로 생성한 실제 PDF(제목 2단계, 비순서/순서 목록, 표, 본문)를 다시 `pdf_to_md.convert()`로 되돌려 육안 확인한 결과 제목·목록·표·한글 텍스트가 대부분 정확히 복원됐다. 다만 **알려진 휴리스틱 한계**를 하나 발견했다: 순서 목록의 마지막 항목과 바로 다음 일반 본문 문단 사이의 실제 여백이 문단 분리 임계값(1.5배)보다 작아, 그 본문 문단이 목록 항목의 "줄바꿈된 이어지는 설명"으로 잘못 합쳐졌다(SRS FR-21/26을 정확히 따른 결과이며 코드 결함이 아님 — 여백만으로 "목록 끝, 새 문단 시작"과 "목록 항목 이어짐"을 완벽히 구분할 수 없는 것은 이 방식의 근본적 한계). PRD 6장의 "완벽한 복원을 보장하지 않음"에 해당하는 사례로 판단해 별도 코드 수정은 하지 않고 README의 알려진 제약에 이 사례를 명시했다.
+- 결론: 핵심 API 가정은 모두 맞았고, 발견한 순서 버그는 수정했다. 목록-문단 경계의 휴리스틱 한계는 수정하지 않고 문서화하는 것으로 처리했다.
+
+### Phase 3: 태그된(tagged) PDF 이미지 대체 텍스트(FR-16) 자동화 범위
+
+Implementation Plan 4장에서 예정했던 대로, 오픈소스 `reportlab`은 PDF 구조 트리
+태깅을 지원하지 않아(ReportLab Plus 전용 기능) 실제 태그된 PDF 파일을 만들 수
+없었다. 대신 `pdfplumber`가 태그된 PDF에서 반환하는 `page.structure_tree`/
+`page.images` 데이터 형태를 그대로 흉내 낸 최소 대역(`_FakePage`)으로
+`_collect_image_alt_text_items()` 함수의 로직만 자동 검증했다
+(`tests/test_pdf_to_md.py::test_collect_image_alt_text_items_*` 2건). 실제
+태그된 PDF 파일을 이용한 종단 간(end-to-end) 검증은 수행하지 못했으며, 이는
+FR-16이 원래 "구조 트리가 없거나 alt_text가 없으면 빈 문자열"을 정상 동작으로
+규정하고 있어(대다수 PDF가 이 경우) 실사용 영향은 낮다고 판단한다.
+
 ## 정식 pytest 실행 기록
 
 기본 시스템 Python(3.14.5)에는 `pytest`가 설치되어 있지 않아, 위 스파이크에서 확정한
@@ -51,6 +71,7 @@ python -m venv .venv
 - 2026-08-29 11:51 +08:00: 코드 리뷰(Phase 1)에서 지적된 표 셀 특수문자(`&`, `<`, `>`) 이스케이프 노출 결함을 수정(표 셀을 일반 문자열 대신 `Paragraph`로 감쌈)하고 회귀 테스트 `test_table_cell_special_characters_are_rendered_literally`를 추가한 뒤 재실행해 **43 passed**(0 failed, 0 skipped) 확인함. 별도 스크립트로 PDF를 직접 생성해 "A & B", "5 > 3", "C < D", "R&D 부서"가 엔터티 문자열 없이 그대로 렌더링되는 것을 시각적으로도 확인함.
 - 2026-08-29 12:09 +08:00: Phase 2(docx→md, `tests/test_docx_to_md.py` 12개 추가: 순서 보존, 표 이스케이프, 병합 셀 경고, OOXML 번호/글머리 목록, 하이퍼링크·이미지 대체 텍스트, 암호화/레거시/손상 판정) 반영 후 재실행해 **55 passed**(0 failed, 0 skipped) 확인함. 실제 `python-docx`로 생성한 `.docx` fixture를 매 테스트마다 재현 가능하게 생성했으며(`tests/fixtures/generate_fixtures.py`), 암호화 OLE 스트림 판정 2건만 실제 암호화 파일을 오픈소스로 만들 수 없어 `olefile.OleFileIO`를 테스트 대역으로 대체함.
 - 2026-08-29 12:16 +08:00: 코드 리뷰(Phase 2)에서 지적된 "ZIP 시그니처는 있지만 손상된 DOCX"의 실패 사유 불일치 결함을 수정(해당 판정을 `convert()`의 런타임 예외 대신 `precheck()`에서 실제로 열어보고 고정 사유로 확정하도록 변경)하고 정확한 재현 사례(`PK\x03\x04` + 무의미한 바이트)로 회귀 테스트 2건을 추가한 뒤 재실행해 **57 passed**(0 failed, 0 skipped) 확인함.
+- 2026-08-29 12:37 +08:00: Phase 3(PDF→md, `tests/test_pdf_to_md.py` 15개 추가: 기본 변환, 제목 없는 문서, 혼합 크기 줄, 문단 분리, 다중/줄바꿈 목록, 표-본문 순서·이스케이프, 이미지 미추출, 암호화/스캔 판정, 이미지 alt 텍스트 로직) 및 혼합 크기 줄 정렬 버그 수정 반영 후 재실행해 **72 passed**(0 failed, 0 skipped) 확인함 — Phase 0~3 전체 최종 회귀 게이트 통과.
 
 ## Phase 0 수동 확인 항목
 
