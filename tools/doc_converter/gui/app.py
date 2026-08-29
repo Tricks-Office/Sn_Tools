@@ -13,12 +13,14 @@ from typing import Any, Dict, List, Optional
 
 from core.file_discovery import list_target_files
 from core.md_to_docx import convert as md_to_docx_convert
+from core.md_to_pdf import convert as md_to_pdf_convert
 from core.models import BatchSummary, ResultStatus
 from core.pipeline import convert_batch
 
 # 방향별 설정. PRD 1장의 4가지 변환 방향 순서(PDF→md / md→PDF / docx→md / md→docx)를
-# 그대로 탭 순서로 사용한다. Phase 0에서는 md→docx만 구현하고 나머지는 "구현 예정"으로
-# 비활성화한다(Implementation Plan Phase 0 범위).
+# 그대로 탭 순서로 사용한다. Implementation Plan Phase별로 하나씩 활성화한다
+# (Phase 0: md→docx, Phase 1: md→PDF, ...). 아직 구현되지 않은 방향은 "구현 예정"으로
+# 비활성화한다.
 DIRECTIONS: List[Dict[str, Any]] = [
     {
         "key": "pdf_to_md",
@@ -34,9 +36,9 @@ DIRECTIONS: List[Dict[str, Any]] = [
         "label": "md → PDF",
         "input_ext": ".md",
         "output_ext": ".pdf",
-        "engine": None,
+        "engine": md_to_pdf_convert,
         "precheck": None,
-        "enabled": False,
+        "enabled": True,
     },
     {
         "key": "docx_to_md",
