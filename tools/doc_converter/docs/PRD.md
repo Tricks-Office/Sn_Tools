@@ -3,9 +3,9 @@ toolname: doc_converter
 description: PDF/DOCX/Markdown 파일을 GUI에서 상호 변환하는 도구 (제목·목록·표 서식 유지, 이미지 제외)
 status: completed
 write date: 2026-08-29 08:22
-edit date: 2026-08-29 08:55
+edit date: 2026-08-29 09:38
 tags: [pdf, docx, markdown, converter, gui]
-related doc: [reviews/DOCUMENT_REVIEW_2026-08-29_PRD.md, SRS.md]
+related doc: [reviews/DOCUMENT_REVIEW_2026-08-29_PRD.md, SRS.md, IMPLEMENTATION_PLAN.md]
 version: 1.0
 ---
 

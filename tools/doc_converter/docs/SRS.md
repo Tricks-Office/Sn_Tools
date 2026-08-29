@@ -3,9 +3,9 @@ toolname: doc_converter
 description: PDF/DOCX/Markdown 4방향 GUI 변환기의 상세 설계 (사전 검사, 결과 상태, 방향별 매핑 규칙, 라이브러리 확정)
 status: completed
 write date: 2026-08-29 08:55
-edit date: 2026-08-29 09:36
+edit date: 2026-08-29 09:38
 tags: [pdf, docx, markdown, converter, gui]
-related doc: [PRD.md, reviews/DOCUMENT_REVIEW_2026-08-29_SRS.md]
+related doc: [PRD.md, reviews/DOCUMENT_REVIEW_2026-08-29_SRS.md, IMPLEMENTATION_PLAN.md]
 version: 1.0
 ---
 
