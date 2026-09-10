@@ -12,4 +12,4 @@
 | epub_to_md | EPUB 전자책의 텍스트 내용만 추출해 Markdown으로 변환하는 GUI 도구 | 완료 | [tools/epub_to_md](tools/epub_to_md) | [PRD](tools/epub_to_md/docs/PRD.md) |
 | subtitle_tool | MP4 음성 추출, Whisper 기반 SRT 생성, SRT→TXT 변환, Claude 기반 자막 교정을 제공하는 통합 GUI 도구 | 완료 | [tools/subtitle_tool](tools/subtitle_tool) | [PRD](tools/subtitle_tool/docs/PRD.md) |
 | doc_converter | PDF/DOCX/Markdown 파일을 GUI에서 상호 변환하는 도구 (제목·목록·표 서식 유지, 이미지 제외) | 완료 (Phase 0~3 전체 구현·코드 리뷰 승인. 4방향 변환 전체 동작) | [tools/doc_converter](tools/doc_converter) | [PRD](tools/doc_converter/docs/PRD.md) · [SRS](tools/doc_converter/docs/SRS.md) · [Implementation Plan](tools/doc_converter/docs/IMPLEMENTATION_PLAN.md) |
-| qr_code_generator | 텍스트/URL을 입력받아 QR 코드 이미지를 생성하고, 미리보기 확인 후 PNG로 저장하는 GUI 도구 | 개발중 (PRD 승인, 구현 예정) | [tools/qr_code_generator](tools/qr_code_generator) | [PRD](tools/qr_code_generator/docs/PRD.md) |
+| qr_code_generator | 텍스트/URL을 입력받아 QR 코드 이미지를 생성하고, 미리보기 확인 후 PNG로 저장하는 GUI 도구 | 완료 (PRD·코드 리뷰 승인) | [tools/qr_code_generator](tools/qr_code_generator) | [PRD](tools/qr_code_generator/docs/PRD.md) |
